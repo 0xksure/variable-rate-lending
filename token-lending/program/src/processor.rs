@@ -2403,7 +2403,16 @@ fn get_switchboard_price(
             .ok_or(LendingError::InvalidOracleConfig)
     } else if account_buf[0] == SwitchboardAccountType::TYPE_AGGREGATOR_RESULT_PARSE_OPTIMIZED as u8
     {
-        let feed_data = FastRoundResultAccountData::deserialize(&account_buf).unwrap();
+        let feed_data = FastRoundResultAccountData::deserialize(&account_buf)
+            .map_err(|_| ProgramError::InvalidAccountData)?;
+        let slots_elapsed = clock
+            .slot
+            .checked_sub(feed_data.result.round_open_slot)
+            .ok_or(LendingError::InvalidOracleConfig)?;
+        if slots_elapsed >= STALE_AFTER_SLOTS_ELAPSED {
+            msg!("Switchboard V1 FastRound oracle price is stale");
+            return Err(LendingError::InvalidOracleConfig.into());
+        }
         Ok(feed_data.result.result)
     } else {
         Err(LendingError::InvalidOracleConfig)
